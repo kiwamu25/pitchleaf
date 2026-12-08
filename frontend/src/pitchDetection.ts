@@ -41,13 +41,33 @@ export function readPitch(samples: Float32Array, sampleRate: number, maxFrequenc
     if (cmndf[candidate] < 0.14) { while (candidate + 1 <= maxTau && cmndf[candidate + 1] < cmndf[candidate]) candidate++; tau = candidate; break }
   }
   if (tau < 0) return null
-  const betterTau = tau > 1 && tau < maxTau ? tau + (cmndf[tau - 1] - cmndf[tau + 1]) / (2 * (cmndf[tau - 1] - 2 * cmndf[tau] + cmndf[tau + 1])) : tau
-  const frequency = sampleRate / betterTau
+  const interpolatePeriod = (lag: number) => {
+    if (lag <= 1 || lag >= maxTau) return lag
+    const left = cmndf[lag - 1]
+    const middle = cmndf[lag]
+    const right = cmndf[lag + 1]
+    const curvature = left - 2 * middle + right
+    return curvature > 0 ? lag + (left - right) / (2 * curvature) : lag
+  }
+  const frequency = sampleRate / interpolatePeriod(tau)
   const confidence = 1 - cmndf[tau]
   if (!Number.isFinite(frequency) || confidence < 0.78 || frequency < 55 || frequency > maxFrequency) return null
   // Only halve a detected pitch if the longer period is substantially better.
   // A similar match is expected at any multiple of a note’s true period.
-  if (tau * 2 <= maxTau && cmndf[tau * 2] < cmndf[tau] * 0.6) { const corrected = sampleRate / (betterTau * 2); if (corrected >= 55) return corrected }
+  const doubled = tau * 2
+  if (doubled <= maxTau) {
+    // The short-period estimate can be biased by unequal cycles. Locate the
+    // longer minimum and interpolate that minimum, rather than doubling a biased estimate.
+    let longer = doubled
+    for (let lag = doubled - 3; lag <= Math.min(doubled + 3, maxTau); lag++) {
+      if (cmndf[lag] < cmndf[longer]) longer = lag
+    }
+    // Ignore tiny differences caused by rounding a period to whole samples.
+    if (cmndf[longer] < cmndf[tau] * 0.6 && cmndf[tau] - cmndf[longer] >= 0.01) {
+      const corrected = sampleRate / interpolatePeriod(longer)
+      if (corrected >= 55) return corrected
+    }
+  }
   return frequency
 }
 export function rms(buffer: Float32Array) { let sum = 0; for (const sample of buffer) sum += sample * sample; return Math.sqrt(sum / buffer.length) }

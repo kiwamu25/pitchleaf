@@ -75,3 +75,30 @@ test('reads the open and fretted pitches of all six strings including high E5', 
     }
   }
 })
+
+test('exact B-string octave remains in tune when the open note has a stronger second harmonic', () => {
+  for (const rate of [44100, 48000]) {
+    const fundamental = 246.9417
+    const meter = createIntonationMeter(fundamental)
+    for (let pluck = 0; pluck < 4; pluck++) {
+      const start = pluck * 550
+      const hz = fundamental * (pluck === 0 ? 1 : 2)
+      const [first, second] = pluck === 0 ? [0.25, 1] : [1, 0.45]
+      for (const frame of [0, 51, 102, 153]) {
+        const samples = Float32Array.from({ length: 4096 }, (_, i) => {
+          const t = i / rate + frame / 1000
+          const phase = 2 * Math.PI * hz * t
+          return 0.06 * Math.exp(-t / 0.2) * (first * Math.sin(phase) + second * Math.sin(2 * phase))
+        })
+        meter.sample({ frequency: readPitch(samples, rate, 850), quiet: false, at: start + frame })
+      }
+      for (const frame of [320, 370, 420, 470]) meter.sample({ frequency: null, quiet: true, at: start + frame })
+    }
+    const { open, fretted } = meter.read()
+    assert.notEqual(open, null)
+    assert.equal(fretted.length, 3)
+    const result = summarizeIntonation(open, fretted)
+    assert.ok(Math.abs(result.cents) < 0.5, `${rate} Hz: expected an octave, got ${result.cents} cents`)
+    assert.equal(result.direction, 'ok')
+  }
+})
