@@ -92,3 +92,6 @@ footer { border-top: 1px solid var(--line); color: var(--muted); display: flex; 
 .intonation-offset.good { color: var(--green); }
 .intonation-reset { padding: 4px 14px; }
 @media (max-width: 600px) { .mode-switch { margin-bottom: 10px; } .mode-switch button { font-size: 13px; } }
+
+.level { max-width: 370px; gap: 7px; }
+.level > div { flex: 1; max-width: 170px; min-width: 40px; }

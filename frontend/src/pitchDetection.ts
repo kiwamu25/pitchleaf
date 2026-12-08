@@ -12,7 +12,18 @@ export function restoreInputThreshold(stored: string | null, legacy: string | nu
     : DEFAULT_INPUT_THRESHOLD
 }
 
-export function readPitch(buffer: Float32Array, sampleRate: number, maxFrequency = 500) {
+export function readPitch(samples: Float32Array, sampleRate: number, maxFrequency = 500) {
+  // Reduce high-frequency noise before comparing periods, without changing
+  // the input-level check or the clipping indicator.
+  const window = Math.max(1, Math.round(sampleRate / 6000))
+  if (samples.length < window) return null
+  const buffer = new Float32Array(samples.length - window + 1)
+  let smoothedSum = 0
+  for (let i = 0; i < samples.length; i++) {
+    smoothedSum += samples[i]
+    if (i >= window) smoothedSum -= samples[i - window]
+    if (i >= window - 1) buffer[i - window + 1] = smoothedSum / window
+  }
   const minTau = Math.max(2, Math.floor(sampleRate / maxFrequency))
   const maxTau = Math.min(Math.floor(sampleRate / 55), Math.floor(buffer.length / 2) - 1)
   if (maxTau <= minTau) return null
@@ -34,8 +45,9 @@ export function readPitch(buffer: Float32Array, sampleRate: number, maxFrequency
   const frequency = sampleRate / betterTau
   const confidence = 1 - cmndf[tau]
   if (!Number.isFinite(frequency) || confidence < 0.78 || frequency < 55 || frequency > maxFrequency) return null
-  // A strong subharmonic match helps avoid locking to a guitar's second harmonic.
-  if (tau * 2 <= maxTau && cmndf[tau * 2] < cmndf[tau] * 1.18) { const corrected = sampleRate / (betterTau * 2); if (corrected >= 55) return corrected }
+  // Only halve a detected pitch if the longer period is substantially better.
+  // A similar match is expected at any multiple of a note’s true period.
+  if (tau * 2 <= maxTau && cmndf[tau * 2] < cmndf[tau] * 0.6) { const corrected = sampleRate / (betterTau * 2); if (corrected >= 55) return corrected }
   return frequency
 }
 export function rms(buffer: Float32Array) { let sum = 0; for (const sample of buffer) sum += sample * sample; return Math.sqrt(sum / buffer.length) }

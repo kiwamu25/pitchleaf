@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPitchTracker, DEFAULT_INPUT_THRESHOLD, readPitch, rms } from '../pitchDetection'
 import type { PitchSample } from '../intonation'
 
-type TunerState = { running: boolean; frequency: number | null; level: number; tooLoud: boolean; error: string | null }
+type TunerState = { running: boolean; frequency: number | null; level: number; aboveThreshold: boolean; tooLoud: boolean; error: string | null }
 type SafariWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext }
 
 export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1.5, onSample?: (sample: PitchSample) => boolean, cueEnabled = true) {
@@ -14,13 +14,13 @@ export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1
   useEffect(() => { cueRef.current = cueEnabled }, [cueEnabled])
   useEffect(() => { thresholdRef.current = inputThreshold }, [inputThreshold])
   useEffect(() => { gainRef.current = inputGain }, [inputGain])
-  const [state, setState] = useState<TunerState>({ running: false, frequency: null, level: 0, tooLoud: false, error: null })
+  const [state, setState] = useState<TunerState>({ running: false, frequency: null, level: 0, aboveThreshold: false, tooLoud: false, error: null })
   const audioRef = useRef<{ context: AudioContext; stream: MediaStream; gainNode: GainNode; analyser: AnalyserNode; frame: number } | null>(null)
   const stop = useCallback(async () => {
     const audio = audioRef.current
     audioRef.current = null
     if (audio) { cancelAnimationFrame(audio.frame); audio.stream.getTracks().forEach(track => track.stop()); await audio.context.close() }
-    setState({ running: false, frequency: null, level: 0, tooLoud: false, error: null })
+    setState({ running: false, frequency: null, level: 0, aboveThreshold: false, tooLoud: false, error: null })
   }, [])
   const start = useCallback(async () => {
     if (audioRef.current) return
@@ -64,7 +64,7 @@ export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1
       let displayLevel = 0
       let displayTooLoud = false
       audioRef.current = audio
-      setState({ running: true, frequency: null, level: 0, tooLoud: false, error: null })
+      setState({ running: true, frequency: null, level: 0, aboveThreshold: false, tooLoud: false, error: null })
       const tick = () => {
         if (audioRef.current !== audio) return
         analyser.getFloatTimeDomainData(buffer)
@@ -98,7 +98,7 @@ export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1
           }
           displayLevel += (level - displayLevel) * 0.35
           displayTooLoud = tooLoud
-          setState(current => ({ ...current, frequency: displayFrequency, level: displayLevel, tooLoud: displayTooLoud }))
+          setState(current => ({ ...current, frequency: displayFrequency, level: displayLevel, aboveThreshold: level > thresholdRef.current, tooLoud: displayTooLoud }))
         }
         audio.frame = requestAnimationFrame(tick)
       }
@@ -106,7 +106,7 @@ export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1
     } catch (error) {
       if (context) await context.close().catch(() => undefined)
       const message = error instanceof DOMException && error.name === 'NotAllowedError' ? 'マイクの使用が許可されていません。ブラウザの設定からマイクを許可してください。' : 'マイクを開始できませんでした。HTTPS接続とデバイス設定を確認してください。'
-      setState({ running: false, frequency: null, level: 0, tooLoud: false, error: message })
+      setState({ running: false, frequency: null, level: 0, aboveThreshold: false, tooLoud: false, error: message })
     }
   }, [])
   useEffect(() => () => { void stop() }, [stop])
