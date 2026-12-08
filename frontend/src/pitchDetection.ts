@@ -12,8 +12,8 @@ export function restoreInputThreshold(stored: string | null, legacy: string | nu
     : DEFAULT_INPUT_THRESHOLD
 }
 
-function yin(buffer: Float32Array, sampleRate: number) {
-  const minTau = Math.max(2, Math.floor(sampleRate / 500))
+export function readPitch(buffer: Float32Array, sampleRate: number, maxFrequency = 500) {
+  const minTau = Math.max(2, Math.floor(sampleRate / maxFrequency))
   const maxTau = Math.min(Math.floor(sampleRate / 55), Math.floor(buffer.length / 2) - 1)
   if (maxTau <= minTau) return null
   const differences = new Float32Array(maxTau + 1)
@@ -33,7 +33,7 @@ function yin(buffer: Float32Array, sampleRate: number) {
   const betterTau = tau > 1 && tau < maxTau ? tau + (cmndf[tau - 1] - cmndf[tau + 1]) / (2 * (cmndf[tau - 1] - 2 * cmndf[tau] + cmndf[tau + 1])) : tau
   const frequency = sampleRate / betterTau
   const confidence = 1 - cmndf[tau]
-  if (!Number.isFinite(frequency) || confidence < 0.78 || frequency < 55 || frequency > 500) return null
+  if (!Number.isFinite(frequency) || confidence < 0.78 || frequency < 55 || frequency > maxFrequency) return null
   // A strong subharmonic match helps avoid locking to a guitar's second harmonic.
   if (tau * 2 <= maxTau && cmndf[tau * 2] < cmndf[tau] * 1.18) { const corrected = sampleRate / (betterTau * 2); if (corrected >= 55) return corrected }
   return frequency
@@ -56,7 +56,7 @@ export function createPitchTracker() {
     if (clipped) return clear()
     if (now - lastValidAt >= PITCH_HOLD_MS) clear()
 
-    const detected = level > threshold ? yin(buffer, sampleRate) : null
+    const detected = level > threshold ? readPitch(buffer, sampleRate) : null
     if (detected === null) return frequency
 
     // Don't let old samples drag the needle through unrelated notes when changing strings.

@@ -66,3 +66,29 @@ footer { border-top: 1px solid var(--line); color: var(--muted); display: flex; 
   .string-row { padding: 12px 5px; }
   footer { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
 }
+
+.mode-switch { display: flex; gap: 5px; max-width: 420px; margin: 0 0 18px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.mode-switch button, .intonation-strings button, .intonation-reset { background: transparent; border: 1px solid transparent; border-radius: 8px; color: #edf6ed; font: inherit; font-weight: 700; min-height: 44px; cursor: pointer; }
+.mode-switch button { flex: 1; }
+.mode-switch button[aria-pressed="true"], .intonation-strings button[aria-pressed="true"] { color: var(--green); background: #263b2c; border-color: #517659; }
+.mode-switch button:focus-visible, .intonation-strings button:focus-visible, .intonation-reset:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.intonation { margin: 0 auto; max-width: 540px; }
+.intonation-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.intonation-heading h2 { font-size: clamp(19px, 5vw, 26px); margin: 0; }
+.intonation-heading label { color: var(--muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.intonation-heading input { accent-color: var(--green); vertical-align: middle; }
+.intonation-help { color: var(--muted); font-size: 13px; line-height: 1.65; }
+.intonation-strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 16px 0; }
+.intonation-strings button, .intonation-reset { border-color: var(--line); padding: 5px 3px; }
+.intonation-strings small { color: var(--muted); display: block; font-size: 11px; }
+.intonation-steps { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--line); padding: 10px 0; }
+.intonation-steps div { display: grid; gap: 5px; }
+.intonation-steps div + div { border-left: 1px solid var(--line); }
+.intonation-steps span { color: var(--muted); font-size: 12px; }
+.intonation-feedback { min-height: 64px; padding: 10px 0; }
+.intonation-feedback p { margin: 5px 0; line-height: 1.5; }
+.intonation-offset { font-weight: 800; font-size: 42px; font-variant-numeric: tabular-nums; }
+.intonation-offset small { font-size: 14px; }
+.intonation-offset.good { color: var(--green); }
+.intonation-reset { padding: 4px 14px; }
+@media (max-width: 600px) { .mode-switch { margin-bottom: 10px; } .mode-switch button { font-size: 13px; } }

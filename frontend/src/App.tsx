@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
+import { IntonationPanel } from './IntonationPanel'
+import { useIntonation } from './hooks/useIntonation'
 import { useTuner } from './hooks/useTuner'
 import { MAX_INPUT_THRESHOLD, MIN_INPUT_THRESHOLD, restoreInputThreshold } from './pitchDetection'
 
@@ -36,7 +38,24 @@ function App() {
   })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tuningOpen, setTuningOpen] = useState(() => window.innerWidth >= 601)
-  const tuner = useTuner(sensitivityThreshold, inputGain)
+  const [mode, setMode] = useState<'tuner' | 'intonation'>('tuner')
+  const [selectedString, setSelectedString] = useState(0)
+  const [cueEnabled, setCueEnabled] = useState(true)
+  const intonation = useIntonation(frequencyForMidi(strings[0].midi, referencePitch))
+  const expectedOpen = frequencyForMidi(strings[selectedString].midi, referencePitch)
+  const resetIntonation = intonation.reset
+  useEffect(() => { resetIntonation(expectedOpen) }, [expectedOpen, resetIntonation])
+  const tuner = useTuner(sensitivityThreshold, inputGain, mode === 'intonation' ? intonation.onSample : undefined, cueEnabled)
+
+  function selectMode(next: typeof mode) {
+    intonation.pause()
+    setMode(next)
+  }
+
+  function toggleMicrophone() {
+    intonation.pause()
+    void (tuner.running ? tuner.stop() : tuner.start())
+  }
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, String(referencePitch)) }, [referencePitch])
   useEffect(() => { localStorage.setItem(SENSITIVITY_STORAGE_KEY, String(sensitivityThreshold)) }, [sensitivityThreshold])
@@ -62,14 +81,22 @@ function App() {
       <div className="header-note">STANDARD · E A D G B E</div>
     </header>
     <main>
+      <nav className="mode-switch" aria-label="モード切り替え">
+        <button type="button" aria-pressed={mode === 'tuner'} onClick={() => selectMode('tuner')}>チューナー</button>
+        <button type="button" aria-pressed={mode === 'intonation'} onClick={() => selectMode('intonation')}>オクターブ調整</button>
+      </nav>
       <section className="hero"><p className="eyebrow">CHROMATIC GUITAR TUNER</p><p className="lead">マイクに向かって弦を鳴らしてください。検出はこのブラウザの中だけで行われます。</p></section>
-      <section className="tuner-card" aria-label="チューナー">
+      <section className="tuner-card" aria-label={mode === 'tuner' ? 'チューナー' : 'オクターブ調整'}>
+        {mode === 'tuner' ? <>
         <div className="readout"><div className={'status-dot ' + (tuner.running ? 'live' : '')} aria-hidden="true" /><span>{tuner.error ? 'マイクを確認してください' : tuner.tooLoud ? '入力が大きすぎます' : tuner.running ? (tuner.frequency ? '検出中' : '音を待っています') : 'マイクは停止中'}</span></div>
         <div className={'note-display ' + (inTune ? 'in-tune' : '')} aria-live="polite"><span className="detected-note">{target?.name ?? '--'}</span><span className="target-note">{target ? '目標 ' + target.name : '弦を鳴らすと音名を表示します'}</span></div>
         <div className="measurements" aria-live="polite"><div><span>検出周波数</span><strong>{tuner.frequency ? <>{tuner.frequency.toFixed(1)}<small> Hz</small></> : '--'}</strong></div><div><span>音程のズレ</span><strong className={inTune ? 'good' : ''}>{cents !== null ? formatCents(cents) : '--'}</strong></div></div>
         <div className={'meter ' + (inTune ? 'meter-good' : '')} aria-label={cents === null ? '音程メーター' : formatCents(cents) + '。中央が正しい音程'}><div className="meter-scale"><span>低い</span><span>合っている</span><span>高い</span></div><div className="meter-track"><div className="meter-zone" /><div className="meter-center" /><div className="meter-marker" style={{ left: markerPosition + '%' }} /></div><div className="meter-ticks" aria-hidden="true"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div></div>
+        </> : <IntonationPanel strings={strings} selected={selectedString} reading={intonation.reading} running={tuner.running}
+          cueEnabled={cueEnabled} onCueChange={setCueEnabled} onSelect={setSelectedString}
+          onReset={() => resetIntonation(expectedOpen)} />}
         {tuner.running && <div className="level" aria-label={'入力レベル ' + levelPercent + '%'}><span>入力レベル</span><div><i style={{ width: levelPercent + '%' }} /></div></div>}
-        <button className={'mic-button ' + (tuner.running ? 'stop' : '')} type="button" onClick={() => { void (tuner.running ? tuner.stop() : tuner.start()) }}><span className="mic-icon" aria-hidden="true">{tuner.running ? '■' : '●'}</span>{tuner.running ? 'マイクを停止' : 'マイクを開始'}</button>
+        <button className={'mic-button ' + (tuner.running ? 'stop' : '')} type="button" onClick={toggleMicrophone}><span className="mic-icon" aria-hidden="true">{tuner.running ? '■' : '●'}</span>{tuner.running ? 'マイクを停止' : 'マイクを開始'}</button>
         {tuner.error && <p className="error-message" role="alert">{tuner.error}</p>}{tuner.tooLoud && <p className="clip-warning" role="alert">入力が大きすぎます。入力ゲインを下げてください。</p>}
       </section>
 
@@ -82,10 +109,10 @@ function App() {
         </div>
       </section>
 
-      <section className="strings-card tuning-card" aria-labelledby="strings-title">
+      {mode === 'tuner' && <section className="strings-card tuning-card" aria-labelledby="strings-title">
         <button className="tuning-toggle" type="button" aria-expanded={tuningOpen} aria-controls="tuning-list" onClick={() => setTuningOpen(open => !open)}><span><span className="eyebrow">STANDARD TUNING</span><strong id="strings-title">標準チューニング</strong></span><span>{tuningOpen ? '閉じる' : '開く'} <b>{tuningOpen ? '−' : '+'}</b></span></button>
         {tuningOpen && <div id="tuning-list" className="tuning-content"><div className="strings-heading"><span>目標周波数</span></div><div className="string-list">{strings.map((string, index) => <div className={'string-row ' + (target?.name === string.name ? 'selected' : '')} key={string.name}><span className="string-number">{index + 1}</span><strong>{string.name}</strong><span>{frequencyForMidi(string.midi, referencePitch).toFixed(2)} Hz</span></div>)}</div></div>}
-      </section>
+      </section>}
     </main>
     <footer><span>pitchleaf</span><span>音程は端末上で処理され、音声は送信されません。</span></footer>
   </div>

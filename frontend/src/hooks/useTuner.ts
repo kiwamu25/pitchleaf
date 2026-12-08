@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPitchTracker, DEFAULT_INPUT_THRESHOLD, rms } from '../pitchDetection'
+import { createPitchTracker, DEFAULT_INPUT_THRESHOLD, readPitch, rms } from '../pitchDetection'
+import type { PitchSample } from '../intonation'
 
 type TunerState = { running: boolean; frequency: number | null; level: number; tooLoud: boolean; error: string | null }
 type SafariWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext }
 
-export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1.5) {
+export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1.5, onSample?: (sample: PitchSample) => boolean, cueEnabled = true) {
   const thresholdRef = useRef(inputThreshold)
   const gainRef = useRef(inputGain)
+  const sampleRef = useRef(onSample)
+  const cueRef = useRef(cueEnabled)
+  useEffect(() => { sampleRef.current = onSample }, [onSample])
+  useEffect(() => { cueRef.current = cueEnabled }, [cueEnabled])
   useEffect(() => { thresholdRef.current = inputThreshold }, [inputThreshold])
   useEffect(() => { gainRef.current = inputGain }, [inputGain])
   const [state, setState] = useState<TunerState>({ running: false, frequency: null, level: 0, tooLoud: false, error: null })
@@ -39,6 +44,19 @@ export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1
       const buffer = new Float32Array(analyser.fftSize)
       const audio = { context: activeContext, stream, gainNode, analyser, frame: 0 }
       const trackPitch = createPitchTracker()
+      const cue = () => {
+        const oscillator = activeContext.createOscillator()
+        const volume = activeContext.createGain()
+        const t = activeContext.currentTime
+        oscillator.frequency.value = 1046.5
+        volume.gain.setValueAtTime(0, t)
+        volume.gain.linearRampToValueAtTime(0.055, t + 0.01)
+        volume.gain.linearRampToValueAtTime(0, t + 0.075)
+        oscillator.connect(volume).connect(activeContext.destination)
+        oscillator.onended = () => { oscillator.disconnect(); volume.disconnect() }
+        oscillator.start(t)
+        oscillator.stop(t + 0.08)
+      }
       let lastProcess = -Infinity
       let lastDisplay = 0
       let lastDetected: number | null = null
@@ -58,7 +76,16 @@ export function useTuner(inputThreshold = DEFAULT_INPUT_THRESHOLD, inputGain = 1
         const now = performance.now()
         if (now - lastProcess >= 50 || tooLoud) {
           lastProcess = now
-          lastDetected = trackPitch(buffer, activeContext.sampleRate, level, thresholdRef.current, tooLoud, now)
+          const threshold = thresholdRef.current
+          const measure = sampleRef.current
+          if (measure) {
+            const quiet = !tooLoud && level <= threshold
+            const frequency = tooLoud || quiet ? null : readPitch(buffer, activeContext.sampleRate, 850)
+            if (measure({ frequency, quiet, at: now }) && cueRef.current) cue()
+            lastDetected = null
+          } else {
+            lastDetected = trackPitch(buffer, activeContext.sampleRate, level, threshold, tooLoud, now)
+          }
         }
         if (now - lastDisplay >= 60 || (tooLoud && !displayTooLoud)) {
           lastDisplay = now
